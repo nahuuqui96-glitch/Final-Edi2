@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Servidor de prueba — Cómo funciona</title>
+<style>
+  :root{
+    --bg:#1e1e2e; --panel:#28283c; --panel2:#232336; --line:#3a3a52;
+    --fg:#e0e0e8; --dim:#8a8fa8;
+    --accent:#7aa2f7; --ok:#2ecc71; --warn:#f1c40f; --err:#e74c3c;
+    --mono:"Cascadia Code","Consolas","Courier New",monospace;
+    --sans:"Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(1100px 560px at 82% -12%, #2c2c48 0%, transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, #26263e 0%, transparent 55%),
+      var(--bg);
+    color:var(--fg); font-family:var(--sans);
+    display:flex; align-items:center; justify-content:center;
+    overflow:hidden;
+  }
+  .stage{width:1280px;height:720px;position:relative;transform-origin:center center;flex:0 0 auto}
+  .slide{position:absolute;inset:0;padding:52px 72px 64px;display:none;flex-direction:column}
+  .slide.active{display:flex;animation:entra .34s ease both}
+  @keyframes entra{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+  .slide .notes{display:none}
+
+  .head{margin-bottom:22px}
+  .eyebrow{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:8px}
+  h2{font-size:32px;line-height:1.15;font-weight:800;letter-spacing:-.01em}
+  h2 .accent{color:var(--accent)}
+  .lead{font-size:19px;color:var(--dim);margin-top:8px}
+
+  .cover{display:flex;flex-direction:column;justify-content:center;height:100%;gap:16px}
+  .cover h1{font-size:66px;line-height:1;font-weight:850;letter-spacing:-.03em}
+  .cover .accent{color:var(--accent)}
+  .cover .lead{font-size:22px;color:#c6cbe0}
+  .chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+  .chips span{font-size:13px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:#c6cbe0;background:#25253a}
+  .dim{color:var(--dim);font-size:14px}
+  .cover .code{max-width:520px;margin-top:10px}
+
+  .grid{display:grid;gap:16px}
+  .g2{grid-template-columns:1fr 1fr}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .g4{grid-template-columns:repeat(4,1fr)}
+  .card{background:linear-gradient(180deg,#2a2a40,#262638);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:7px}
+  .card h3{font-size:17px;font-weight:750}
+  .card p{font-size:14.5px;color:#b9bfd4;line-height:1.45}
+  .card .ico{font-size:22px;line-height:1}
+  .card .tag{align-self:flex-start;font-family:var(--mono);font-size:11px;color:var(--accent);background:#1b1b2c;border:1px solid #34345a;border-radius:6px;padding:2px 7px;margin-top:2px}
+
+  .code{background:#11111b;border:1px solid #2b2b44;border-left:3px solid var(--accent);border-radius:10px;padding:13px 16px;font-family:var(--mono);font-size:14px;line-height:1.55;color:#c8d0e4;white-space:pre;overflow:hidden}
+  .code.small{font-size:13px}
+  .code .c{color:#6b7390}
+  .code .k{color:#7aa2f7}
+  .code .s{color:#9ece6a}
+  .code .e{color:#e74c3c}
+  .code .g{color:#2ecc71}
+
+  table{width:100%;border-collapse:collapse;font-size:14.5px}
+  th,td{padding:8px 12px;text-align:left;border-bottom:1px solid #33334e}
+  th{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:700}
+  td{color:#c6cbe0}
+  td.mono,th.mono{font-family:var(--mono);font-size:13px}
+  tr:last-child td{border-bottom:none}
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .err{color:var(--err)}
+
+  .flow{display:flex;align-items:center;gap:14px;margin:10px 0 6px}
+  .node{flex:1;background:linear-gradient(180deg,#2b2b43,#262638);border:1px solid var(--line);border-radius:12px;padding:16px 14px;text-align:center}
+  .node b{display:block;font-family:var(--mono);font-size:15px;color:#dfe4f5}
+  .node small{color:var(--dim);font-size:12px}
+  .arrow{color:var(--accent);font-size:13px;white-space:nowrap;font-family:var(--mono)}
+
+  ul.lista{list-style:none;display:flex;flex-direction:column;gap:11px;margin-top:4px}
+  ul.lista li{position:relative;padding-left:26px;font-size:16px;color:#c6cbe0;line-height:1.4}
+  ul.lista li::before{content:"▸";position:absolute;left:4px;top:-1px;color:var(--accent);font-size:15px}
+  ul.lista li b{color:var(--fg)}
+
+  .pie{position:absolute;left:72px;right:72px;bottom:24px;display:flex;justify-content:space-between;font-size:11.5px;color:#5f6684;letter-spacing:.06em;text-transform:uppercase}
+  .hud{position:fixed;inset:auto 0 0 0;height:0;pointer-events:none;z-index:50}
+  .barra{position:fixed;left:0;right:0;bottom:0;height:3px;background:#15151f}
+  .barra i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5b8dee,#7aa2f7);transition:width .25s}
+  .ctrl{position:fixed;right:18px;bottom:14px;display:flex;align-items:center;gap:8px;pointer-events:auto;font-size:12px;color:#6f7694}
+  .ctrl button{pointer-events:auto;width:30px;height:30px;border-radius:8px;border:1px solid #34345a;background:#242438;color:#c6cbe0;font-size:16px;cursor:pointer}
+  .ctrl button:hover{background:#2f2f4a}
+  .notas{position:fixed;left:50%;transform:translateX(-50%);bottom:52px;width:min(1000px,92vw);background:#15151f;border:1px solid #33334e;border-radius:12px;padding:14px 18px;font-size:13.5px;color:#b9bfd4;display:none;z-index:60}
+  .notas b{color:var(--accent)}
+  body.ver-notas .notas{display:block}
+  .ayuda{position:fixed;left:18px;bottom:16px;font-size:11px;color:#4e5470;font-family:var(--mono);z-index:40}
+
+  @page{size:338.7mm 190.5mm;margin:0}
+  @media print{
+    html,body{height:auto;overflow:visible;background:#1e1e2e;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    body{display:block}
+    .stage{transform:none!important;width:1280px;height:auto;margin:0}
+    .slide{display:flex!important;position:relative;width:1280px;height:720px;page-break-after:always;break-after:page;animation:none!important}
+    .slide:last-child{page-break-after:auto;break-after:auto}
+    .hud,.ctrl,.notas,.ayuda{display:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+
+<!-- 01 -->
+<section class="slide active" data-title="Portada">
+  <div class="cover">
+    <div class="eyebrow">Herramienta de pruebas · EDI II</div>
+    <h1>Servidor de <span class="accent">prueba</span></h1>
+    <p class="lead">Un sitio web local que responde lo que necesitamos, cuando lo necesitamos</p>
+    <div class="chips"><span>Python · solo librería estándar</span><span>HTTP/1.1</span><span>ThreadingHTTPServer</span></div>
+    <pre class="code small"><span class="c"># levanta un sitio de prueba en el puerto 8000</span>
+$ python servidor_prueba.py</pre>
+    <p class="dim">Noviembre 2026 · servidor_prueba.py</p>
+  </div>
+  <div class="pie"><span>Servidor de prueba</span><span>01</span></div>
+  <aside class="notes"><b>Portada.</b> Esta parte es la herramienta de pruebas: un servidor HTTP mínimo que emula un sitio real con estados controlados.</aside>
+</section>
+
+<!-- 02 -->
+<section class="slide" data-title="Qué es y para qué">
+  <div class="head">
+    <div class="eyebrow">02 · Qué es</div>
+    <h2>El laboratorio de la aplicación</h2>
+    <p class="lead">No es parte del producto: es lo que permite probarlo sin depender de internet.</p>
+  </div>
+  <div class="grid g2">
+    <div class="card"><div class="ico">🌐</div><h3>Sin internet</h3><p>Todo el trabajo práctico funciona en local: ningún sitio externo puede cambiar ni caerse en plena demo.</p></div>
+    <div class="card"><div class="ico">✅</div><h3>Estado OK</h3><p><span class="mono">/ok</span> responde 200 siempre: confirma que la aplicación ve la página arriba.</p></div>
+    <div class="card"><div class="ico">🔁</div><h3>Ciclo de estados</h3><p><span class="mono">/ciclo</span> alterna 200, 404 y 500 cada 5 s para ver el semáforo y la alerta.</p></div>
+    <div class="card"><div class="ico">🔌</div><h3>Caídas controladas</h3><p>Ctrl+C apaga el servidor y simula una caída total de la página.</p></div>
+  </div>
+  <div class="pie"><span>Servidor de prueba</span><span>02</span></div>
+  <aside class="notes"><b>Para qué.</b> Sin un servidor de pruebas, demostrar una caída depende de la suerte. Acá se provoca: se apaga cuando queremos y se ve la alerta en vivo.</aside>
+</section>
+
+<!-- 03 -->
+<section class="slide" data-title="Endpoints">
+  <div class="head">
+    <div class="eyebrow">03 · Rutas</div>
+    <h2>Qué responde cada ruta</h2>
+  </div>
+  <table>
+    <thead><tr><th class="mono">Ruta</th><th>Respuesta</th><th>Para probar</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">/ · /ok</td><td><span class="ok">200</span> “la página está arriba”</td><td>Luz verde</td></tr>
+      <tr><td class="mono">/ciclo</td><td><span class="ok">200</span> / <span class="warn">404</span> / <span class="err">500</span> cada 5 s</td><td>Monitoreo: caída, alerta y recuperación</td></tr>
+      <tr><td class="mono">otra ruta</td><td><span class="warn">404</span> ruta desconocida</td><td>Ver las rutas válidas en el cuerpo</td></tr>
+    </tbody>
+  </table>
+  <div class="grid g2" style="margin-top:18px">
+    <div class="card"><h3>Un estado estable</h3><p><span class="mono">/ok</span> siempre responde 200: confirma que el monitoreo ve la página arriba.</p></div>
+    <div class="card"><h3>Un ciclo automático</h3><p><span class="mono">/ciclo</span> no guarda estado: el código HTTP sale del reloj y todos ven lo mismo.</p></div>
+  </div>
+  <div class="pie"><span>Servidor de prueba</span><span>03</span></div>
+  <aside class="notes"><b>Endpoints.</b> Cada ruta existe para demostrar una parte de la app. /ciclo es la más vistosa: en 15 segundos se ve verde, amarillo, rojo con alerta y verde otra vez.</aside>
+</section>
+
+<!-- 04 -->
+<section class="slide" data-title="El handler">
+  <div class="head">
+    <div class="eyebrow">04 · Código</div>
+    <h2>El handler: elegir la ruta</h2>
+    <p class="lead">Cada pedido entra por <span class="mono">do_GET</span> y sale por <span class="mono">_responder</span>.</p>
+  </div>
+  <pre class="code small"><span class="k">def</span> do_GET(self):
+    ruta = self.path.split(<span class="s">"?"</span>)[0]      <span class="c"># descarta ?query</span>
+    <span class="k">if</span> ruta <span class="k">in</span> (<span class="s">"/"</span>, <span class="s">"/ok"</span>):
+        self._responder(<span class="s">200</span>, <span class="s">"OK - pagina arriba\n"</span>)
+    <span class="k">elif</span> ruta == <span class="s">"/ciclo"</span>:
+        i = int(time.time() // <span class="s">5</span>) % <span class="s">3</span>   <span class="c"># 0, 1 o 2</span>
+        codigo, texto = ESTADOS[i]
+        self._responder(codigo, <span class="s">"CICLO - %s\n"</span> % texto)
+    <span class="k">else</span>:
+        self._responder(<span class="s">404</span>, <span class="s">"ruta desconocida\n"</span>)</pre>
+  <table style="margin-top:14px">
+    <thead><tr><th class="mono">Línea</th><th>Qué hace</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">self.path.split("?")[0]</td><td>Toma solo la ruta y descarta el query string.</td></tr>
+      <tr><td class="mono">if ruta in ("/", "/ok")</td><td>La raíz y <span class="mono">/ok</span> responden siempre 200.</td></tr>
+      <tr><td class="mono">time.time() // 5 % 3</td><td>Elige un estado cada 5 s: 200, 404 o 500.</td></tr>
+      <tr><td class="mono">self._responder(...)</td><td>Escribe la respuesta HTTP con ese código.</td></tr>
+      <tr><td class="mono">else</td><td>Cualquier otra ruta responde 404.</td></tr>
+    </tbody>
+  </table>
+  <div class="pie"><span>Servidor de prueba</span><span>04</span></div>
+  <aside class="notes"><b>Rutas.</b> El handler no hace magia: compara la ruta y delega la respuesta. /ok siempre da 200; /ciclo calcula el estado con el reloj; el resto da 404.</aside>
+</section>
+
+<!-- 05 -->
+<section class="slide" data-title="La respuesta HTTP">
+  <div class="head">
+    <div class="eyebrow">05 · Código</div>
+    <h2>La respuesta HTTP</h2>
+    <p class="lead">Una sola función arma estado, cabeceras y cuerpo.</p>
+  </div>
+  <div class="grid g2" style="gap:16px">
+    <pre class="code small"><span class="k">def</span> _responder(self, codigo, texto):
+    cuerpo = texto.encode(<span class="s">"utf-8"</span>)
+    self.send_response(codigo)
+    self.send_header(<span class="s">"Content-Type"</span>,
+                     <span class="s">"text/plain; charset=utf-8"</span>)
+    self.send_header(<span class="s">"Content-Length"</span>,
+                     str(len(cuerpo)))
+    self.send_header(<span class="s">"Connection"</span>, <span class="s">"close"</span>)
+    self.end_headers()
+    self.wfile.write(cuerpo)</pre>
+    <table>
+      <thead><tr><th class="mono">Línea</th><th>Qué hace</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">encode("utf-8")</td><td>Convierte el texto a bytes.</td></tr>
+        <tr><td class="mono">send_response</td><td>Escribe la línea de estado: <span class="mono">HTTP/1.0 200 OK</span>.</td></tr>
+        <tr><td class="mono">Content-Type</td><td>Avisa que el cuerpo es texto UTF-8.</td></tr>
+        <tr><td class="mono">Content-Length</td><td>Indica cuántos bytes enviar.</td></tr>
+        <tr><td class="mono">Connection: close</td><td>Cierra la conexión al terminar.</td></tr>
+        <tr><td class="mono">wfile.write</td><td>Envía el cuerpo de la respuesta.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="pie"><span>Servidor de prueba</span><span>05</span></div>
+  <aside class="notes"><b>HTTP.</b> El estado va en la primera línea; después vienen las cabeceras y, al final, el cuerpo. Content-Length le dice al cliente cuántos bytes leer.</aside>
+</section>
+
+<!-- 06 -->
+<section class="slide" data-title="El servidor y el ciclo">
+  <div class="head">
+    <div class="eyebrow">06 · Código</div>
+    <h2>El servidor y el ciclo</h2>
+    <p class="lead">El ciclo no guarda un contador: el estado sale del reloj.</p>
+  </div>
+  <div class="grid g2" style="gap:16px">
+    <pre class="code small">ESTADOS = [
+    (<span class="s">200</span>, <span class="s">"OK"</span>),
+    (<span class="s">404</span>, <span class="s">"no encontrada"</span>),
+    (<span class="s">500</span>, <span class="s">"error del servidor"</span>),
+]
+SEGUNDOS_POR_ESTADO = <span class="s">5</span>
+
+<span class="k">class</span> Servidor(ThreadingHTTPServer):
+    allow_reuse_address = (os.name != <span class="s">"nt"</span>)
+    daemon_threads = <span class="k">True</span>
+
+srv = Servidor((<span class="s">"0.0.0.0"</span>, <span class="s">8000</span>), Handler)
+srv.serve_forever()</pre>
+    <table>
+      <thead><tr><th class="mono">Línea</th><th>Qué hace</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">ESTADOS</td><td>Los tres estados que recorre <span class="mono">/ciclo</span>.</td></tr>
+        <tr><td class="mono">SEGUNDOS_POR_ESTADO</td><td>Duración de cada estado: 5 s.</td></tr>
+        <tr><td class="mono">ThreadingHTTPServer</td><td>Atiende cada conexión en un hilo.</td></tr>
+        <tr><td class="mono">allow_reuse_address</td><td>En Windows evita dos procesos en el mismo puerto.</td></tr>
+        <tr><td class="mono">("0.0.0.0", 8000)</td><td>Escucha en todas las interfaces, puerto 8000.</td></tr>
+        <tr><td class="mono">serve_forever()</td><td>Queda esperando pedidos hasta Ctrl+C.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="pie"><span>Servidor de prueba</span><span>06</span></div>
+  <aside class="notes"><b>Servidor.</b> ThreadingHTTPServer abre el puerto y crea un hilo por conexión. El ciclo se calcula con time.time() // 5 % 3, así todos los clientes ven el mismo estado sin compartir variables.</aside>
+</section>
+
+<!-- 07 -->
+<section class="slide" data-title="Flujo de una request">
+  <div class="head">
+    <div class="eyebrow">07 · Flujo</div>
+    <h2>Qué pasa con cada pedido</h2>
+  </div>
+  <div class="grid g4" style="gap:14px">
+    <div class="card"><span class="tag">1</span><h3>Aceptar</h3><p>Llega una conexión al puerto 8000.</p></div>
+    <div class="card"><span class="tag">2</span><h3>Hilo</h3><p>El servidor la atiende en un hilo nuevo.</p></div>
+    <div class="card"><span class="tag">3</span><h3>Parsear</h3><p>Se leen la línea de pedido y las cabeceras.</p></div>
+    <div class="card"><span class="tag">4</span><h3>Rutear</h3><p><b class="mono">do_GET</b> compara <b class="mono">self.path</b>.</p></div>
+  </div>
+  <div class="grid g4" style="gap:14px;margin-top:14px">
+    <div class="card"><span class="tag">5</span><h3>Responder</h3><p><b class="mono">_responder</b> escribe estado y cabeceras.</p></div>
+    <div class="card"><span class="tag">6</span><h3>Cuerpo</h3><p>Se envía el texto de la ruta elegida.</p></div>
+    <div class="card"><span class="tag">7</span><h3>Cerrar</h3><p><b class="mono">Connection: close</b> termina la conexión.</p></div>
+    <div class="card"><span class="tag">8</span><h3>Log</h3><p>Queda registrado con fecha y hora.</p></div>
+  </div>
+  <div class="pie"><span>Servidor de prueba</span><span>07</span></div>
+  <aside class="notes"><b>Recorrido.</b> Es el ciclo HTTP de siempre, resumido: aceptar, atender en un hilo, rutear, responder y cerrar. Simple a propósito.</aside>
+</section>
+
+<!-- 08 -->
+<section class="slide" data-title="Arranque y uso">
+  <div class="head">
+    <div class="eyebrow">08 · Uso</div>
+    <h2>Cómo se levanta</h2>
+  </div>
+  <div class="grid g2" style="gap:14px">
+    <div>
+      <pre class="code small">python servidor_prueba.py        <span class="c"># puerto 8000</span>
+python servidor_prueba.py 9001   <span class="c"># otro puerto</span></pre>
+    </div>
+    <div>
+      <pre class="code small"><span class="c"># Windows: doble clic en</span>
+iniciar_servidor.bat</pre>
+    </div>
+  </div>
+  <ul class="lista" style="margin-top:16px">
+    <li><b>Escucha en <span class="mono">0.0.0.0</span></b>: accesible desde Windows y desde WSL.</li>
+    <li><b>Banner al arrancar:</b> puerto y rutas disponibles.</li>
+    <li><b>Verificación rápida:</b> <span class="mono">http://127.0.0.1:8000/ok</span> responde 200.</li>
+    <li><b>Para terminar:</b> Ctrl+C simula una caída total de la página.</li>
+  </ul>
+  <div class="pie"><span>Servidor de prueba</span><span>08</span></div>
+  <aside class="notes"><b>Uso.</b> Un comando y listo. El banner muestra todo lo necesario para empezar a probar, incluso las IPs para el curl de WSL.</aside>
+</section>
+
+<!-- 09 -->
+<section class="slide" data-title="Qué permite probar">
+  <div class="head">
+    <div class="eyebrow">09 · Pruebas</div>
+    <h2>Qué se puede demostrar</h2>
+  </div>
+  <table>
+    <thead><tr><th>Ruta</th><th>Qué demuestra en la aplicación</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">/ · /ok</td><td>Semáforo verde y respuesta 200</td></tr>
+      <tr><td class="mono">/ciclo</td><td>Semáforo amarillo y rojo, alerta al caer y aviso al recuperarse</td></tr>
+      <tr><td class="mono">Ctrl+C</td><td>Caída total: el servidor deja de responder</td></tr>
+    </tbody>
+  </table>
+  <div class="grid g3" style="margin-top:18px">
+    <div class="card"><h3>Verde</h3><p>200 en <span class="mono">/ok</span>: la app marca la página como arriba.</p></div>
+    <div class="card"><h3>Amarillo y rojo</h3><p>404 y 500 en <span class="mono">/ciclo</span>: cambia el estado y se dispara la alerta.</p></div>
+    <div class="card"><h3>Sin respuesta</h3><p>Ctrl+C: la app detecta la caída total y avisa.</p></div>
+  </div>
+  <div class="pie"><span>Servidor de prueba</span><span>09</span></div>
+  <aside class="notes"><b>Valor.</b> Cada ruta cubre un caso que en producción es difícil de provocar: errores y caídas.</aside>
+</section>
+
+<!-- 10 -->
+<section class="slide" data-title="Demo">
+  <div class="head">
+    <div class="eyebrow">10 · Demo</div>
+    <h2>Recorrido sugerido (2 minutos)</h2>
+  </div>
+  <div class="grid g3">
+    <div class="card"><span class="tag">Paso 1</span><h3>Levantar</h3><p><span class="mono">python servidor_prueba.py</span><br>y abrir <span class="mono">/ok</span> para confirmar que responde 200.</p></div>
+    <div class="card"><span class="tag">Paso 2</span><h3>Monitorear</h3><p>En la app: <span class="mono">/ciclo</span> cada 5 s. Se ve verde → amarillo → rojo con alerta → verde.</p></div>
+    <div class="card"><span class="tag">Paso 3</span><h3>Caída total</h3><p>Ctrl+C en el servidor: la app detecta que no hay respuesta y avisa.</p></div>
+  </div>
+  <ul class="lista" style="margin-top:20px">
+    <li>El ciclo completo dura 15 s (5 s por estado): déjelo corriendo y observe la recuperación automática.</li>
+  </ul>
+  <div class="pie"><span>Servidor de prueba</span><span>10</span></div>
+  <aside class="notes"><b>Demo.</b> El orden importa: primero se confirma que el servidor está vivo, después se muestra el monitoreo y por último la caída total.</aside>
+</section>
+
+<!-- 11 -->
+<section class="slide" data-title="Cierre">
+  <div class="head">
+    <div class="eyebrow">11 · Cierre</div>
+    <h2>Un servidor chico con un trabajo claro</h2>
+  </div>
+  <div class="grid g3">
+    <div class="card"><h3>Qué es</h3><p>Un sitio HTTP local, mínimo y sin dependencias, hecho para probar la app.</p></div>
+    <div class="card"><h3>Cómo funciona</h3><p>Un hilo por conexión, un handler que rutea y una función que arma la respuesta.</p></div>
+    <div class="card"><h3>Para qué</h3><p>Reproducir errores y caídas de forma controlada y repetible.</p></div>
+  </div>
+  <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end">
+    <div>
+      <p class="lead" style="margin:0">¿Preguntas?</p>
+      <p class="dim" style="margin-top:8px">servidor_prueba.py · iniciar_servidor.bat</p>
+    </div>
+    <pre class="code small" style="margin:0">$ python servidor_prueba.py</pre>
+  </div>
+  <div class="pie"><span>Servidor de prueba</span><span>11</span></div>
+  <aside class="notes"><b>Cierre.</b> Es una herramienta de test: no compite con el programa, lo hace demostrable.</aside>
+</section>
+
+</div>
+
+<div class="hud">
+  <div class="barra"><i id="progreso"></i></div>
+  <div class="ctrl">
+    <button id="prev" title="Anterior (←)">‹</button>
+    <span id="contador">1 / 11</span>
+    <button id="next" title="Siguiente (→)">›</button>
+  </div>
+</div>
+<div class="notas" id="notas"></div>
+<div class="ayuda">← → navegar · N notas · F pantalla completa</div>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var total = slides.length, actual = 0;
+  var stage = document.getElementById('stage');
+  var progreso = document.getElementById('progreso');
+  var contador = document.getElementById('contador');
+  var panelNotas = document.getElementById('notas');
+
+  function escalar() {
+    var s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    stage.style.transform = 'scale(' + s + ')';
+  }
+  function mostrar(n, sinHash) {
+    if (n < 0) n = 0;
+    if (n > total - 1) n = total - 1;
+    actual = n;
+    slides.forEach(function (s, i) { s.classList.toggle('active', i === n); });
+    progreso.style.width = ((n + 1) / total * 100) + '%';
+    contador.textContent = (n + 1) + ' / ' + total;
+    var notas = slides[n].querySelector('.notes');
+    panelNotas.innerHTML = notas ? notas.innerHTML : '';
+    if (!sinHash) history.replaceState(null, '', '#' + (n + 1));
+    document.title = 'Servidor de prueba — ' + (n + 1) + '/' + total;
+  }
+  document.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === ' ') { e.preventDefault(); mostrar(actual + 1); }
+    else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); mostrar(actual - 1); }
+    else if (k === 'Home') { mostrar(0); }
+    else if (k === 'End') { mostrar(total - 1); }
+    else if (k === 'n' || k === 'N') { document.body.classList.toggle('ver-notas'); }
+    else if (k === 'f' || k === 'F') {
+      if (!document.fullscreenElement) { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
+      else { document.exitFullscreen && document.exitFullscreen(); }
+    }
+  });
+  document.getElementById('prev').addEventListener('click', function () { mostrar(actual - 1); });
+  document.getElementById('next').addEventListener('click', function () { mostrar(actual + 1); });
+  window.addEventListener('resize', escalar);
+  var inicial = parseInt((location.hash || '').replace('#', ''), 10);
+  escalar();
+  mostrar(isNaN(inicial) ? 0 : inicial - 1, true);
+  window.addEventListener('hashchange', function () {
+    var n = parseInt((location.hash || '').replace('#', ''), 10);
+    if (!isNaN(n)) mostrar(n - 1, true);
+  });
+})();
+</script>
+</body>
+</html>

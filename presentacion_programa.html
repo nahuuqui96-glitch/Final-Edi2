@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Monitor de URLs — El programa</title>
+<style>
+  :root{
+    --bg:#1e1e2e; --panel:#28283c; --panel2:#232336; --line:#3a3a52;
+    --fg:#e0e0e8; --dim:#8a8fa8;
+    --accent:#7aa2f7; --ok:#2ecc71; --warn:#f1c40f; --err:#e74c3c;
+    --mono:"Cascadia Code","Consolas","Courier New",monospace;
+    --sans:"Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(1100px 560px at 82% -12%, #2c2c48 0%, transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, #26263e 0%, transparent 55%),
+      var(--bg);
+    color:var(--fg); font-family:var(--sans);
+    display:flex; align-items:center; justify-content:center;
+    overflow:hidden;
+  }
+  .stage{width:1280px;height:720px;position:relative;transform-origin:center center;flex:0 0 auto}
+  .slide{position:absolute;inset:0;padding:52px 72px 64px;display:none;flex-direction:column}
+  .slide.active{display:flex;animation:entra .34s ease both}
+  @keyframes entra{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+  .slide .notes{display:none}
+
+  .head{margin-bottom:22px}
+  .eyebrow{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:8px}
+  h2{font-size:32px;line-height:1.15;font-weight:800;letter-spacing:-.01em}
+  h2 .accent{color:var(--accent)}
+  .lead{font-size:19px;color:var(--dim);margin-top:8px}
+
+  .cover{display:flex;flex-direction:column;justify-content:center;height:100%;gap:16px}
+  .cover h1{font-size:70px;line-height:1;font-weight:850;letter-spacing:-.03em}
+  .cover .accent{color:var(--accent)}
+  .cover .lead{font-size:22px;color:#c6cbe0}
+  .chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+  .chips span{font-size:13px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:#c6cbe0;background:#25253a}
+  .dim{color:var(--dim);font-size:14px}
+  .cover .code{max-width:520px;margin-top:10px}
+
+  .grid{display:grid;gap:16px}
+  .g2{grid-template-columns:1fr 1fr}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .g4{grid-template-columns:repeat(4,1fr)}
+  .card{background:linear-gradient(180deg,#2a2a40,#262638);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:7px}
+  .card h3{font-size:17px;font-weight:750}
+  .card p{font-size:14.5px;color:#b9bfd4;line-height:1.45}
+  .card .ico{font-size:22px;line-height:1}
+  .card .tag{align-self:flex-start;font-family:var(--mono);font-size:11px;color:var(--accent);background:#1b1b2c;border:1px solid #34345a;border-radius:6px;padding:2px 7px;margin-top:2px}
+
+  .code{background:#11111b;border:1px solid #2b2b44;border-left:3px solid var(--accent);border-radius:10px;padding:13px 16px;font-family:var(--mono);font-size:14px;line-height:1.55;color:#c8d0e4;white-space:pre;overflow:hidden}
+  .code.small{font-size:13px}
+  .code .c{color:#6b7390}
+  .code .k{color:#7aa2f7}
+  .code .s{color:#9ece6a}
+  .code .e{color:#e74c3c}
+  .code .g{color:#2ecc71}
+
+  table{width:100%;border-collapse:collapse;font-size:14.5px}
+  th,td{padding:9px 12px;text-align:left;border-bottom:1px solid #33334e}
+  th{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:700}
+  td{color:#c6cbe0}
+  td.mono,th.mono{font-family:var(--mono);font-size:13px}
+  tr:last-child td{border-bottom:none}
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .err{color:var(--err)}
+
+  .luces{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:6px}
+  .luz{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+  .dot{width:34px;height:34px;border-radius:50%;border:2px solid #000}
+  .dot.v{background:var(--ok);box-shadow:0 0 22px rgba(46,204,113,.55)}
+  .dot.a{background:var(--warn);box-shadow:0 0 22px rgba(241,196,15,.45)}
+  .dot.r{background:var(--err);box-shadow:0 0 22px rgba(231,76,60,.55)}
+  .luz b{font-size:18px}
+  .luz code{font-family:var(--mono);font-size:12.5px;color:var(--dim)}
+
+  .flow{display:flex;align-items:center;gap:14px;margin:10px 0 6px}
+  .node{flex:1;background:linear-gradient(180deg,#2b2b43,#262638);border:1px solid var(--line);border-radius:12px;padding:16px 14px;text-align:center}
+  .node b{display:block;font-family:var(--mono);font-size:15px;color:#dfe4f5}
+  .node small{color:var(--dim);font-size:12px}
+  .arrow{color:var(--accent);font-size:13px;white-space:nowrap;font-family:var(--mono)}
+  .return{margin:6px 0 14px;padding:8px 14px;border:1px dashed #3c3c5e;border-radius:10px;color:var(--dim);font-size:13px;font-family:var(--mono);text-align:center}
+
+  .tl{display:flex;align-items:flex-start;gap:0;margin:18px 0 8px}
+  .tl .paso{flex:1;text-align:center;position:relative;padding-top:34px}
+  .tl .paso::before{content:"";position:absolute;top:11px;left:50%;transform:translateX(-50%);width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px #1e1e2e,0 0 0 5px var(--line)}
+  .tl .paso::after{content:"";position:absolute;top:17px;left:50%;width:100%;height:2px;background:var(--line)}
+  .tl .paso:last-child::after{display:none}
+  .tl .paso.v::before{background:var(--ok)}
+  .tl .paso.r::before{background:var(--err)}
+  .tl .paso b{display:block;font-size:14px;margin-bottom:2px}
+  .tl .paso span{font-size:12.5px;color:var(--dim)}
+
+  ul.lista{list-style:none;display:flex;flex-direction:column;gap:11px;margin-top:4px}
+  ul.lista li{position:relative;padding-left:26px;font-size:16px;color:#c6cbe0;line-height:1.4}
+  ul.lista li::before{content:"▸";position:absolute;left:4px;top:-1px;color:var(--accent);font-size:15px}
+  ul.lista li b{color:var(--fg)}
+
+  .pie{position:absolute;left:72px;right:72px;bottom:24px;display:flex;justify-content:space-between;font-size:11.5px;color:#5f6684;letter-spacing:.06em;text-transform:uppercase}
+  .hud{position:fixed;inset:auto 0 0 0;height:0;pointer-events:none;z-index:50}
+  .barra{position:fixed;left:0;right:0;bottom:0;height:3px;background:#15151f}
+  .barra i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5b8dee,#7aa2f7);transition:width .25s}
+  .ctrl{position:fixed;right:18px;bottom:14px;display:flex;align-items:center;gap:8px;pointer-events:auto;font-size:12px;color:#6f7694}
+  .ctrl button{pointer-events:auto;width:30px;height:30px;border-radius:8px;border:1px solid #34345a;background:#242438;color:#c6cbe0;font-size:16px;cursor:pointer}
+  .ctrl button:hover{background:#2f2f4a}
+  .notas{position:fixed;left:50%;transform:translateX(-50%);bottom:52px;width:min(1000px,92vw);background:#15151f;border:1px solid #33334e;border-radius:12px;padding:14px 18px;font-size:13.5px;color:#b9bfd4;display:none;z-index:60}
+  .notas b{color:var(--accent)}
+  body.ver-notas .notas{display:block}
+  .ayuda{position:fixed;left:18px;bottom:16px;font-size:11px;color:#4e5470;font-family:var(--mono);z-index:40}
+
+  @page{size:338.7mm 190.5mm;margin:0}
+  @media print{
+    html,body{height:auto;overflow:visible;background:#1e1e2e;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    body{display:block}
+    .stage{transform:none!important;width:1280px;height:auto;margin:0}
+    .slide{display:flex!important;position:relative;width:1280px;height:720px;page-break-after:always;break-after:page;animation:none!important}
+    .slide:last-child{page-break-after:auto;break-after:auto}
+    .hud,.ctrl,.notas,.ayuda{display:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+
+<!-- 01 -->
+<section class="slide active" data-title="Portada">
+  <div class="cover">
+    <div class="eyebrow">Trabajo Práctico · EDI II</div>
+    <h1>Monitor de <span class="accent">URLs</span></h1>
+    <p class="lead">Una interfaz para consultar, diagnosticar y vigilar sitios con <b>curl</b></p>
+    <div class="chips"><span>Python 3 + Tkinter</span><span>Bash / WSL</span><span>curl</span><span>HTTP</span></div>
+    <pre class="code small"><span class="c"># una consulta, dos capas</span>
+$ curl -sS -i -L https://ejemplo.com</pre>
+    <p class="dim">Noviembre 2026 · monitor_gui.py + estado_url.sh</p>
+  </div>
+  <div class="pie"><span>El programa</span><span>01</span></div>
+  <aside class="notes"><b>Portada.</b> Presentamos el programa en sí: una app de escritorio que consulta URLs con curl. Tiene tres modos: respuesta cruda, solo el código de estado y monitoreo con alertas.</aside>
+</section>
+
+<!-- 02 -->
+<section class="slide" data-title="Qué hace">
+  <div class="head">
+    <div class="eyebrow">02 · Qué hace</div>
+    <h2>Una herramienta, cuatro trabajos</h2>
+  </div>
+  <div class="grid g2" style="gap:16px">
+    <div class="card"><div class="ico">🔎</div><h3>Consultar</h3>
+      <p>Dispara <b>curl</b> contra cualquier URL y trae la respuesta real: cabeceras, cuerpo y código HTTP.</p></div>
+    <div class="card"><div class="ico">🧩</div><h3>Ver por partes</h3>
+      <p>Siete vistas para mirar solo lo que interesa: cabeceras, cuerpo, estado, saltos, traza y tiempos.</p></div>
+    <div class="card"><div class="ico">🟢</div><h3>Interpretar</h3>
+      <p>El código se traduce a un semáforo y a una etiqueta: OK, NO ENCONTRADO, ERROR SERVIDOR…</p></div>
+    <div class="card"><div class="ico">🚨</div><h3>Vigilar</h3>
+      <p>Chequeos cada N segundos; si la página cae, avisa con sonido y un widget siempre visible con historial.</p></div>
+  </div>
+  <div class="pie"><span>El programa</span><span>02</span></div>
+  <aside class="notes"><b>Idea central.</b> No es solo “ver si anda”: permite diagnosticar <em>qué parte</em> de la respuesta falla y avisar cuando el sitio se cae.</aside>
+</section>
+
+<!-- 03 -->
+<section class="slide" data-title="Arquitectura">
+  <div class="head">
+    <div class="eyebrow">03 · Arquitectura</div>
+    <h2>Dos capas bien separadas</h2>
+    <p class="lead">La interfaz no habla HTTP: orquesta y presenta. El script sale a la red.</p>
+  </div>
+  <div class="flow">
+    <div class="node"><b>monitor_gui.py</b><small>Python + Tkinter</small></div>
+    <div class="arrow">subprocess →</div>
+    <div class="node"><b>estado_url.sh</b><small>bash · curl</small></div>
+    <div class="arrow">HTTP →</div>
+    <div class="node"><b>URL / sitio</b><small>Internet o red local</small></div>
+  </div>
+  <div class="return">← stdout · stderr · exit code</div>
+  <ul class="lista">
+    <li><b>Capa de presentación:</b> valida la URL, lanza el script en un hilo, muestra el resultado y pinta la luz.</li>
+    <li><b>Capa de red:</b> arma el comando de curl según el modo y la vista, y usa el <b>exit code</b> como semántica.</li>
+    <li><b>Ventaja:</b> el script se puede probar solo desde la terminal, y la interfaz no depende de librerías HTTP.</li>
+  </ul>
+  <div class="pie"><span>El programa</span><span>03</span></div>
+  <aside class="notes"><b>Arquitectura.</b> El contrato entre capas es simple: argumentos de entrada, texto por stdout y un código de salida. Eso permite probar el script por separado y cambiar la interfaz sin tocar la red.</aside>
+</section>
+
+<!-- 04 -->
+<section class="slide" data-title="Tres modos">
+  <div class="head">
+    <div class="eyebrow">04 · Modos</div>
+    <h2>Tres formas de mirar una URL</h2>
+  </div>
+  <div class="grid g3">
+    <div class="card">
+      <span class="tag">1 · CURL crudo</span>
+      <h3>La respuesta tal cual</h3>
+      <p>Cabeceras + cuerpo, más el exit code de curl. Con <b>7 vistas</b> para quedarse con una sola parte.</p>
+    </div>
+    <div class="card">
+      <span class="tag">2 · Solo estado</span>
+      <h3>Un número y una luz</h3>
+      <p>Únicamente el código HTTP, con semáforo: verde, amarillo o rojo. Ideal para chequear rápido.</p>
+    </div>
+    <div class="card">
+      <span class="tag">3 · Monitoreo</span>
+      <h3>Vigilancia continua</h3>
+      <p>Polling cada N segundos. Abre un widget siempre visible con el estado, los últimos códigos y el historial de caídas. Si se cae: sonido y luz roja. Al volver, avisa.</p>
+    </div>
+  </div>
+  <div class="pie"><span>El programa</span><span>04</span></div>
+  <aside class="notes"><b>Los tres modos.</b> Los dos primeros son puntuales; el tercero es el que aporta valor operativo: detecta la caída sin que el usuario esté mirando.</aside>
+</section>
+
+<!-- 05 -->
+<section class="slide" data-title="Vistas">
+  <div class="head">
+    <div class="eyebrow">05 · Modo 1</div>
+    <h2>CURL crudo: siete vistas</h2>
+  </div>
+  <table>
+    <thead><tr><th>Vista</th><th class="mono">Flag de curl</th><th>Qué muestra</th></tr></thead>
+    <tbody>
+      <tr><td>Todo</td><td class="mono">-i -L</td><td>Cabeceras + cuerpo, como llega</td></tr>
+      <tr><td>Solo cabeceras</td><td class="mono">-D - -o /dev/null</td><td>Cabeceras de respuesta y de cada salto</td></tr>
+      <tr><td>Solo cuerpo</td><td class="mono">(sin -i)</td><td>HTML / texto / JSON de la página</td></tr>
+      <tr><td>Línea de estado</td><td class="mono">grep '^HTTP/'</td><td>El código de cada salto: 200, 301, 404…</td></tr>
+      <tr><td>Redirecciones</td><td class="mono">grep HTTP + Location</td><td>La cadena de saltos y sus destinos</td></tr>
+      <tr><td>Traza de conexión</td><td class="mono">-v -o /dev/null</td><td>DNS, IP, TLS, request y response paso a paso</td></tr>
+      <tr><td>Tiempos y tamaños</td><td class="mono">-w '…'</td><td>DNS, TCP, TLS, primer byte, total y bytes</td></tr>
+    </tbody>
+  </table>
+  <div class="pie"><span>El programa</span><span>05</span></div>
+  <aside class="notes"><b>Vistas.</b> Cada vista es un uso distinto de curl, no un parseo frágil. La más útil para diagnosticar es “traza”: muestra dónde se traba la conexión. “Tiempos” dice cuánto tarda cada etapa.</aside>
+</section>
+
+<!-- 06 -->
+<section class="slide" data-title="Semáforo">
+  <div class="head">
+    <div class="eyebrow">06 · Modo 2</div>
+    <h2>El semáforo de estado</h2>
+    <p class="lead">El código HTTP se traduce a color; el texto acompaña el diagnóstico.</p>
+  </div>
+  <div class="luces">
+    <div class="luz"><div class="dot v"></div><b class="ok">2xx / 3xx</b><code>200 OK · 302 Found</code><p>La página responde.</p></div>
+    <div class="luz"><div class="dot a"></div><b class="warn">4xx</b><code>404 Not Found · 403</code><p>Responde, pero con error del cliente.</p></div>
+    <div class="luz"><div class="dot r"></div><b class="err">5xx / 000</b><code>500 · 502 · 000</code><p>Error del servidor o sin respuesta.</p></div>
+  </div>
+  <ul class="lista" style="margin-top:18px">
+    <li>El código se extrae del marcador final <b class="mono">--- curl: http_code=200 ---</b>, así la luz funciona incluso en las vistas que no muestran el estado.</li>
+    <li>Si curl falla (DNS, timeout, conexión rechazada) el código es <b>000</b> y la luz queda roja.</li>
+  </ul>
+  <div class="pie"><span>El programa</span><span>06</span></div>
+  <aside class="notes"><b>Semáforo.</b> Distinguimos “respondió con error” (4xx, amarillo) de “no respondió” (000, rojo). Esa diferencia es clave para saber si el problema es de la app o de la red.</aside>
+</section>
+
+<!-- 07 -->
+<section class="slide" data-title="Monitoreo">
+  <div class="head">
+    <div class="eyebrow">07 · Modo 3</div>
+    <h2>Monitoreo y alerta de caída</h2>
+  </div>
+  <div class="tl">
+    <div class="paso v"><b>Arriba</b><span>chequeo cada N s</span></div>
+    <div class="paso v"><b>Arriba</b><span>luz verde</span></div>
+    <div class="paso r"><b>Cae</b><span>widget + alerta</span></div>
+    <div class="paso r"><b>Sigue caída</b><span>registro con hora</span></div>
+    <div class="paso v"><b>Vuelve</b><span>aviso + verde</span></div>
+  </div>
+  <ul class="lista">
+    <li><b>Intervalo configurable</b> (1–300 s) y timeout por consulta.</li>
+    <li><b>Widget siempre visible:</b> estado en vivo, últimos códigos e historial de caídas; al caer, pitido y luz roja parpadeando cada 500 ms.</li>
+    <li><b>Detección por exit code:</b> 0 = arriba (2xx/3xx), distinto de 0 = caída.</li>
+    <li><b>Métricas:</b> chequeos, cantidad de caídas, duración de la caída e historial con hora.</li>
+  </ul>
+  <div class="pie"><span>El programa</span><span>07</span></div>
+  <aside class="notes"><b>Monitoreo.</b> Se compara el estado nuevo con el anterior, así no repite la alerta en cada chequeo: avisa al caer y al recuperarse. El widget se abre al iniciar y se actualiza en el lugar: no hay que cerrar alertas.</aside>
+</section>
+
+<!-- 08 -->
+<section class="slide" data-title="Interfaz por dentro">
+  <div class="head">
+    <div class="eyebrow">08 · Implementación</div>
+    <h2>La interfaz por dentro</h2>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>Hilos + cola</h3><p>Tkinter no es thread-safe: cada consulta corre en un hilo y vuelve por una <b>queue</b> que el hilo principal vacía cada 100 ms.</p></div>
+    <div class="card"><h3>WSL</h3><p>Dentro de WSL, <b>127.0.0.1</b> es otro loopback: se reescribe a la IP del host Windows y se avisa en consola.</p></div>
+    <div class="card"><h3>Timeouts</h3><p>El valor viaja a curl (<b>--max-time</b>, <b>--connect-timeout</b>) y a <b>subprocess</b> con 20 s de margen por el arranque de WSL.</p></div>
+    <div class="card"><h3>Límites</h3><p>Salida de 60 000 caracteres, líneas de 300 y registro de 10 000. Sin eso, una página gigante congela Tk.</p></div>
+  </div>
+  <pre class="code small" style="margin-top:16px"><span class="c"># el hilo de trabajo solo encola; el hilo de Tk dibuja</span>
+self.cola.put((<span class="s">"raw"</span>, out, err, rc, nota, vista))
+<span class="c"># ...</span>
+self.after(<span class="s">100</span>, self._procesar_cola)   <span class="c"># vacía la cola cada 100 ms</span></pre>
+  <div class="pie"><span>El programa</span><span>08</span></div>
+  <aside class="notes"><b>Concurrencia.</b> La regla es simple: los hilos de trabajo nunca tocan widgets. Solo encolan mensajes. El hilo de Tk los consume con after(). Eso evita los cuelgues típicos.</aside>
+</section>
+
+<!-- 09 -->
+<section class="slide" data-title="El script">
+  <div class="head">
+    <div class="eyebrow">09 · Capa de red</div>
+    <h2><span class="mono" style="font-size:28px">estado_url.sh</span></h2>
+    <p class="lead">Un contrato chico: argumentos, texto por stdout y exit code.</p>
+  </div>
+  <pre class="code small" style="margin-bottom:16px">estado_url.sh <span class="k">&lt;modo&gt;</span> <span class="k">&lt;url&gt;</span> [timeout] [vista]     <span class="c"># modo: raw | status | check</span></pre>
+  <table>
+    <thead><tr><th>Modo</th><th>Devuelve</th><th>Exit code</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">raw</td><td>La respuesta según la vista</td><td>El exit code de curl</td></tr>
+      <tr><td class="mono">status</td><td>Solo el código HTTP</td><td class="ok">0 si 2xx/3xx</td></tr>
+      <tr><td class="mono">check</td><td>Solo el código HTTP</td><td class="ok">0 arriba · <span class="err">1 caída</span></td></tr>
+    </tbody>
+  </table>
+  <ul class="lista" style="margin-top:14px">
+    <li>Si la URL no trae esquema, asume <b>http://</b>.</li>
+    <li>User-Agent propio y timeouts de conexión y total.</li>
+    <li>Cierra siempre con <b class="mono">--- curl: http_code=NNN ---</b> y el exit code.</li>
+  </ul>
+  <div class="pie"><span>El programa</span><span>09</span></div>
+  <aside class="notes"><b>El script.</b> Es el que realmente hace la consulta. Al devolver el exit code como semántica, la interfaz no necesita parsear nada para saber si la página está arriba.</aside>
+</section>
+
+<!-- 10 -->
+<section class="slide" data-title="El script, línea por línea">
+  <div class="head">
+    <div class="eyebrow">10 · Capa de red</div>
+    <h2><span class="mono" style="font-size:26px">estado_url.sh</span>, línea por línea</h2>
+  </div>
+  <div class="grid g2" style="gap:16px;align-items:start">
+    <pre class="code small">MODO="${1:-}"; URL="${2:-}"; TIMEOUT="${3:-10}"
+
+case "$URL" in
+  http://*|https://*) ;;
+  *) URL="http://$URL" ;;      <span class="c"># sin esquema → http</span>
+esac
+
+obtener_codigo() {
+  curl -sS -o /dev/null -w '%{http_code}' -L \
+       --max-time "$TIMEOUT" \
+       --connect-timeout "$TIMEOUT" \
+       -A "$UA" "$URL" 2&gt;/dev/null
+}
+
+case "$MODO" in
+  raw)    ... ;;                <span class="c"># 7 vistas</span>
+  status|check)
+    codigo="$(obtener_codigo)"
+    echo "${codigo:-000}"
+    case "$codigo" in
+      [23][0-9][0-9]) exit 0 ;; <span class="c"># arriba</span>
+      *)              exit 1 ;; <span class="c"># caída</span>
+    esac ;;
+esac</pre>
+    <table>
+      <thead><tr><th class="mono">Línea</th><th>Qué hace</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">${1:-} · ${2:-}</td><td>Lee modo, URL y timeout; si faltan, usa valores por defecto.</td></tr>
+        <tr><td class="mono">case "$URL"</td><td>Si la URL no trae esquema, le antepone <span class="mono">http://</span>.</td></tr>
+        <tr><td class="mono">-w '%{http_code}'</td><td>Le pide a curl solo el código HTTP.</td></tr>
+        <tr><td class="mono">-o /dev/null</td><td>Descarta el cuerpo: acá solo importa el código.</td></tr>
+        <tr><td class="mono">-L</td><td>Sigue redirecciones hasta la respuesta final.</td></tr>
+        <tr><td class="mono">--max-time · --connect-timeout</td><td>Limitan la operación completa y la conexión.</td></tr>
+        <tr><td class="mono">[23][0-9][0-9]</td><td>2xx/3xx sale con 0 (arriba); el resto, con 1 (caída).</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="pie"><span>El programa</span><span>10</span></div>
+  <aside class="notes"><b>El script.</b> La idea es una sola: obtener_codigo hace un curl que solo imprime el código. Después, el modo decide qué mostrar y el exit code traduce 2xx/3xx a “arriba” y el resto a “caída”.</aside>
+</section>
+
+<!-- 11 -->
+<section class="slide" data-title="Las capas de curl">
+  <div class="head">
+    <div class="eyebrow">11 · Capa de red</div>
+    <h2>Cómo viaja un <span class="mono">curl</span>: sus capas</h2>
+    <p class="lead">Cada consulta atraviesa cinco etapas. Si una falla, no hay código HTTP: queda <b class="err">000</b>.</p>
+  </div>
+  <div class="flow">
+    <div class="node"><b>1 · URL</b><small>esquema · host · puerto · ruta</small></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>2 · DNS</b><small>nombre → IP<br><span class="mono">time_namelookup</span></small></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>3 · TCP</b><small>conexión al puerto<br><span class="mono">time_connect</span></small></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>4 · TLS</b><small>solo https<br><span class="mono">time_appconnect</span></small></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>5 · HTTP</b><small>request → status<br><span class="mono">time_starttransfer</span></small></div>
+  </div>
+  <div class="return">Las redirecciones (-L) repiten la capa HTTP en cada salto; el tiempo total es <span class="mono">time_total</span>.</div>
+  <div class="grid g2" style="gap:16px;align-items:start">
+    <table>
+      <thead><tr><th class="mono">Flag</th><th>Qué capa toca</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">--connect-timeout</td><td>Corta DNS + TCP + TLS si no conectan.</td></tr>
+        <tr><td class="mono">--max-time</td><td>Corta la operación completa, sumando todos los saltos.</td></tr>
+        <tr><td class="mono">-L</td><td>Vuelve a hacer HTTP en cada redirección.</td></tr>
+        <tr><td class="mono">-i · -D -</td><td>Muestra las cabeceras de la capa HTTP.</td></tr>
+        <tr><td class="mono">-o /dev/null</td><td>Descarta el cuerpo y deja solo estado y tiempos.</td></tr>
+        <tr><td class="mono">-w '%{time_...}'</td><td>Imprime cuánto tardó cada capa.</td></tr>
+        <tr><td class="mono">-v</td><td>Traza las cinco capas paso a paso (stderr).</td></tr>
+      </tbody>
+    </table>
+    <pre class="code small"><span class="c"># curl -v: una línea por capa</span>
+* Host ejemplo.com:443 was resolved.
+* Connected to ejemplo.com (93.184.216.34) port 443
+* SSL connection using TLSv1.3
+&gt; GET / HTTP/2
+&lt; HTTP/2 200
+<span class="c"># -w: los mismos tiempos, medidos</span>
+dns        : 0.004s
+tcp        : 0.021s
+tls        : 0.058s
+1er byte   : 0.081s
+total      : 0.084s</pre>
+  </div>
+  <div class="pie"><span>El programa</span><span>11</span></div>
+  <aside class="notes"><b>Capas.</b> curl resuelve el nombre (DNS), abre TCP, negocia TLS si es https y recién ahí habla HTTP. -v muestra ese recorrido y -w lo mide. Si DNS, TCP o TLS fallan, no hay respuesta HTTP y la app reporta 000.</aside>
+</section>
+
+<!-- 12 -->
+<section class="slide" data-title="Flujo completo">
+  <div class="head">
+    <div class="eyebrow">12 · Flujo</div>
+    <h2>Qué pasa cuando apretás un botón</h2>
+  </div>
+  <div class="grid g4" style="gap:14px">
+    <div class="card"><span class="tag">1</span><h3>Validar</h3><p>Se lee la URL, el timeout y la vista elegida.</p></div>
+    <div class="card"><span class="tag">2</span><h3>Hilo</h3><p>Se lanza la consulta fuera del hilo de Tk.</p></div>
+    <div class="card"><span class="tag">3</span><h3>WSL</h3><p>Si hace falta, se reescribe el localhost.</p></div>
+    <div class="card"><span class="tag">4</span><h3>Script</h3><p><b class="mono">subprocess</b> ejecuta estado_url.sh.</p></div>
+  </div>
+  <div class="grid g4" style="gap:14px;margin-top:14px">
+    <div class="card"><span class="tag">5</span><h3>curl</h3><p>Sale a la red con los flags de la vista.</p></div>
+    <div class="card"><span class="tag">6</span><h3>Resultado</h3><p>stdout, stderr y exit code vuelven al proceso.</p></div>
+    <div class="card"><span class="tag">7</span><h3>Cola</h3><p>El hilo encola el resultado y termina.</p></div>
+    <div class="card"><span class="tag">8</span><h3>Pantalla</h3><p>Tk dibuja consola, luz, estado y widget.</p></div>
+  </div>
+  <div class="pie"><span>El programa</span><span>12</span></div>
+  <aside class="notes"><b>Recorrido.</b> Ocho pasos, pero dos ideas: la red nunca bloquea la interfaz y el resultado siempre vuelve por la cola. Ese es el corazón del diseño.</aside>
+</section>
+
+<!-- 13 -->
+<section class="slide" data-title="Pruebas">
+  <div class="head">
+    <div class="eyebrow">13 · Verificación</div>
+    <h2>Qué se probó</h2>
+  </div>
+  <table>
+    <thead><tr><th>Caso</th><th>Resultado</th></tr></thead>
+    <tbody>
+      <tr><td>Las 7 vistas contra una URL con redirección</td><td class="ok">200 final, 302 + Location visibles, sin cuerpo en “cabeceras”</td></tr>
+      <tr><td>Códigos 200 / 404 / 500</td><td class="ok">Verde · amarillo · rojo, con su etiqueta</td></tr>
+      <tr><td>URL inexistente o puerto cerrado</td><td class="ok">“Sin respuesta” (000)</td></tr>
+      <tr><td>Página lenta con timeout de 10 s</td><td class="ok">Corta y reporta 000</td></tr>
+      <tr><td>Monitoreo con caída y recuperación</td><td class="ok">Widget en vivo, historial con duración y aviso de vuelta</td></tr>
+      <tr><td>Respuesta gigante</td><td class="ok">Se trunca sin congelar la interfaz</td></tr>
+    </tbody>
+  </table>
+  <div class="pie"><span>El programa</span><span>13</span></div>
+  <aside class="notes"><b>Pruebas.</b> Se verificaron los tres modos y los casos límite: sin respuesta, timeout, respuesta enorme y el ciclo completo de caída y recuperación.</aside>
+</section>
+
+<!-- 14 -->
+<section class="slide" data-title="Limitaciones">
+  <div class="head">
+    <div class="eyebrow">14 · Balance</div>
+    <h2>Limitaciones y próximos pasos</h2>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>Limitaciones</h3>
+      <p>• Solo HTTP/HTTPS.<br>• Un monitoreo a la vez.<br>• Historial solo de la sesión (no persistente) y sin gráficos.<br>• La consola no se exporta.</p></div>
+    <div class="card"><h3>Mejoras posibles</h3>
+      <p>• Varias URLs en paralelo.<br>• Exportar resultados a CSV/JSON.<br>• Notificaciones del sistema.<br>• Historial persistente y gráfico de disponibilidad.</p></div>
+  </div>
+  <div class="pie"><span>El programa</span><span>14</span></div>
+  <aside class="notes"><b>Balance.</b> El alcance está claro: consulta y vigilancia de una URL por vez. Las mejoras naturales son paralelizar y guardar historial.</aside>
+</section>
+
+<!-- 15 -->
+<section class="slide" data-title="Cierre">
+  <div class="head">
+    <div class="eyebrow">15 · Cierre</div>
+    <h2>Dos capas, un objetivo: <span class="accent">saber qué pasa</span></h2>
+  </div>
+  <div class="grid g3">
+    <div class="card"><h3>Diagnóstico</h3><p>La respuesta HTTP por partes, sin parsers frágiles: opciones de curl.</p></div>
+    <div class="card"><h3>Operación</h3><p>Semáforo para mirar rápido y widget de monitoreo con historial de caídas.</p></div>
+    <div class="card"><h3>Simpleza</h3><p>Python + Tkinter y un script de bash: sin dependencias externas.</p></div>
+  </div>
+  <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end">
+    <div>
+      <p class="lead" style="margin:0">¿Preguntas?</p>
+      <p class="dim" style="margin-top:8px">monitor_gui.py · estado_url.sh · README.md</p>
+    </div>
+    <pre class="code small" style="margin:0">$ python monitor_gui.py</pre>
+  </div>
+  <div class="pie"><span>El programa</span><span>15</span></div>
+  <aside class="notes"><b>Cierre.</b> Resumen: diagnóstico por partes y operación con alertas, con una arquitectura simple de dos capas.</aside>
+</section>
+
+</div>
+
+<div class="hud">
+  <div class="barra"><i id="progreso"></i></div>
+  <div class="ctrl">
+    <button id="prev" title="Anterior (←)">‹</button>
+    <span id="contador">1 / 15</span>
+    <button id="next" title="Siguiente (→)">›</button>
+  </div>
+</div>
+<div class="notas" id="notas"></div>
+<div class="ayuda">← → navegar · N notas · F pantalla completa</div>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var total = slides.length, actual = 0;
+  var stage = document.getElementById('stage');
+  var progreso = document.getElementById('progreso');
+  var contador = document.getElementById('contador');
+  var panelNotas = document.getElementById('notas');
+
+  function escalar() {
+    var s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    stage.style.transform = 'scale(' + s + ')';
+  }
+  function mostrar(n, sinHash) {
+    if (n < 0) n = 0;
+    if (n > total - 1) n = total - 1;
+    actual = n;
+    slides.forEach(function (s, i) { s.classList.toggle('active', i === n); });
+    progreso.style.width = ((n + 1) / total * 100) + '%';
+    contador.textContent = (n + 1) + ' / ' + total;
+    var notas = slides[n].querySelector('.notes');
+    panelNotas.innerHTML = notas ? notas.innerHTML : '';
+    if (!sinHash) history.replaceState(null, '', '#' + (n + 1));
+    document.title = 'Monitor de URLs — ' + (n + 1) + '/' + total;
+  }
+  document.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === ' ') { e.preventDefault(); mostrar(actual + 1); }
+    else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); mostrar(actual - 1); }
+    else if (k === 'Home') { mostrar(0); }
+    else if (k === 'End') { mostrar(total - 1); }
+    else if (k === 'n' || k === 'N') { document.body.classList.toggle('ver-notas'); }
+    else if (k === 'f' || k === 'F') {
+      if (!document.fullscreenElement) { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
+      else { document.exitFullscreen && document.exitFullscreen(); }
+    }
+  });
+  document.getElementById('prev').addEventListener('click', function () { mostrar(actual - 1); });
+  document.getElementById('next').addEventListener('click', function () { mostrar(actual + 1); });
+  window.addEventListener('resize', escalar);
+  var inicial = parseInt((location.hash || '').replace('#', ''), 10);
+  escalar();
+  mostrar(isNaN(inicial) ? 0 : inicial - 1, true);
+  window.addEventListener('hashchange', function () {
+    var n = parseInt((location.hash || '').replace('#', ''), 10);
+    if (!isNaN(n)) mostrar(n - 1, true);
+  });
+})();
+</script>
+</body>
+</html>
